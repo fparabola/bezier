@@ -15,6 +15,7 @@ class BezierCanvas(QWidget):
 		self.step = 0.05
 		self.point_radius = 5
 		self.curve_points = []
+		self.dragged_point_idx = None  # 当前拖动的点索引
 		self.setMouseTracking(True)
 		self.initUI()
 	
@@ -23,19 +24,53 @@ class BezierCanvas(QWidget):
 		self.setStyleSheet("background-color: white;")
 	
 	def mousePressEvent(self, event):
-		"""鼠标点击添加控制点"""
+		"""鼠标点击添加或选择控制点"""
 		if event.button() == Qt.LeftButton:
 			x = event.x()
 			y = event.y()
-			self.control_points.append((x, y))
-			self.update_curve()
-			self.update()
+			
+			# 检查是否点击了现有的控制点
+			clicked_idx = None
+			for i, point in enumerate(self.control_points):
+				dist = ((point[0] - x) ** 2 + (point[1] - y) ** 2) ** 0.5
+				if dist <= self.point_radius + 5:
+					clicked_idx = i
+					break
+			
+			if clicked_idx is not None:
+				# 点击了已存在的点，开始拖动
+				self.dragged_point_idx = clicked_idx
+			else:
+				# 没有点击已存在的点，添加新点
+				self.control_points.append((x, y))
+				self.update_curve()
+				self.update()
+		
 		elif event.button() == Qt.RightButton:
 			# 右键删除最后一个点
 			if self.control_points:
 				self.control_points.pop()
+				self.dragged_point_idx = None
 				self.update_curve()
 				self.update()
+	
+	def mouseMoveEvent(self, event):
+		"""鼠标移动时更新拖动的控制点"""
+		if self.dragged_point_idx is not None:
+			x = event.x()
+			y = event.y()
+			# 更新拖动的点位置
+			points_list = list(self.control_points)
+			points_list[self.dragged_point_idx] = (x, y)
+			self.control_points = points_list
+			self.update_curve()
+			self.update()
+	
+	def mouseReleaseEvent(self, event):
+		"""鼠标释放时结束拖动"""
+		if event.button() == Qt.LeftButton:
+			self.dragged_point_idx = None
+			self.update()
 	
 	def update_curve(self):
 		"""更新曲线采样点"""
@@ -58,6 +93,7 @@ class BezierCanvas(QWidget):
 		"""清空所有控制点"""
 		self.control_points = []
 		self.curve_points = []
+		self.dragged_point_idx = None
 		self.update()
 	
 	def paintEvent(self, event):
@@ -81,12 +117,21 @@ class BezierCanvas(QWidget):
 				painter.drawLine(int(p1[0]), int(p1[1]), int(p2[0]), int(p2[1]))
 		
 		# 绘制控制点
-		painter.setPen(QPen(QColor(255, 0, 0), 2))
-		painter.setBrush(QBrush(QColor(255, 100, 100)))
-		for point in self.control_points:
-			painter.drawEllipse(int(point[0]) - self.point_radius, 
-							   int(point[1]) - self.point_radius,
-							   self.point_radius * 2, self.point_radius * 2)
+		for i, point in enumerate(self.control_points):
+			if i == self.dragged_point_idx:
+				# 被拖动的点用黄色显示
+				painter.setPen(QPen(QColor(255, 200, 0), 3))
+				painter.setBrush(QBrush(QColor(255, 255, 100)))
+				painter.drawEllipse(int(point[0]) - self.point_radius - 2, 
+								   int(point[1]) - self.point_radius - 2,
+								   (self.point_radius + 2) * 2, (self.point_radius + 2) * 2)
+			else:
+				# 普通控制点用红色显示
+				painter.setPen(QPen(QColor(255, 0, 0), 2))
+				painter.setBrush(QBrush(QColor(255, 100, 100)))
+				painter.drawEllipse(int(point[0]) - self.point_radius, 
+								   int(point[1]) - self.point_radius,
+								   self.point_radius * 2, self.point_radius * 2)
 		
 		# 绘制点的坐标标签
 		painter.setPen(QPen(QColor(0, 0, 0)))
@@ -147,7 +192,7 @@ class BezierGUI(QMainWindow):
 		main_layout.addWidget(self.canvas)
 		
 		# 说明文本
-		info_label = QLabel('左键点击添加控制点，右键删除最后一个点，曲线会实时显示')
+		info_label = QLabel('左键点击添加控制点，拖动已有点移动它，右键删除最后一个点。被拖动的点显示为黄色。')
 		main_layout.addWidget(info_label)
 		
 		central_widget.setLayout(main_layout)
